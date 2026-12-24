@@ -8,7 +8,7 @@
 
 ## 快速开始
 
-需要 Windows 和 Node.js 20.11 或更高版本。默认流程从电脑版微信的游戏缓存读取协议和配置，请先在微信里打开一次《疯狂水世界》。添加抖音账号还需要在同一台电脑上登录电脑版抖音。
+需要 Windows 和 Node.js 20.11 或更高版本。协议和配置从电脑版微信或电脑版抖音的游戏缓存自动读取，请先在其中一个客户端里打开一次《疯狂水世界》；游戏更新后重新进入一次游戏，再重启控制台即可用上新版本。两个客户端都有缓存时，使用最近下载过新版本的那一个。添加抖音账号还需要在同一台电脑上登录电脑版抖音。
 
 ```powershell
 git clone https://github.com/xutongxue233/crazywaterworld.git
@@ -202,13 +202,13 @@ node src/app.mjs accounts login-phone --code "$env:CW_PHONE_CODE" --probe
 | `npm run test:capture` | 原始抓包、代理、锁和抖音 CLI 回归 |
 | `npm run test:wechat` | 微信抓包与登录 CLI 回归 |
 | `npm run test:wxapkg` | 微信小游戏包解密与解包回归 |
-| `npm run sync-config` | 从本机微信缓存同步配置表到 `work/` |
+| `npm run sync-config` | 从本机微信或抖音缓存同步配置表到 `work/`，缓存被清掉后仍可使用 |
 | `npm run sync-art` | 同步游戏素材；缺图时可加 `-- --fetch` 从 CDN 补齐 |
 | `npm run capture:douyin` | 单独采集电脑版抖音登录样本 |
 | `node src/app.mjs actions` | 查看协议操作目录 |
 | `node src/app.mjs probe` | 连接并读取探测信息 |
 
-`npm test` 需要本机可读取游戏协议包；没有协议缓存时，先在电脑版微信打开一次游戏，或设置 `CW_PROTO_BUNDLE` 指向自己的 `_src_chunks_.wxapkg` 或解包后的 `game.js`。
+`npm test` 需要本机可读取游戏协议包；没有协议缓存时，先在电脑版微信或电脑版抖音打开一次游戏，或设置 `CW_PROTO_BUNDLE` 指向自己的 `_src_chunks_.wxapkg`、解包后的 `game.js` 或抖音缓存里的 `src/chunks/bundle.*.js`。
 
 ## 项目文档
 

@@ -2,6 +2,12 @@
 
 按日期倒序整理功能与修复。
 
+## 2026-12-23
+
+- 协议和配置表支持自动读取电脑版抖音的小游戏缓存，不再需要手动从抖音缓存转换文件。协议取 `%APPDATA%\douyin\microGameCache\resource\packages\tt76340089e939a1bf02\` 下最高版本的 `src/chunks/bundle.*.js`，跳过仍在下载的版本；配置表取抖音 `user\gamecaches\config_cn\` 中的资源包。微信和抖音都有缓存时，使用最近下载过新版本的一边。游戏更新后在客户端重新进入一次游戏，再重启控制台即可用上新版本。
+- 配置表改为优先读取客户端缓存，`work/cdn/config_cn_pack.json` 降为缓存缺失时的后备；缓存里有多个资源包时取最新写入的一个，不再取最大的一个。`npm run sync-config` 改为只从客户端缓存同步，修复已有快照时它把快照复制回自身、无法刷新的问题。
+- `CW_PROTO_BUNDLE` 可直接指向抖音缓存里的 `bundle.*.js`。`tools/describe.mjs` 兼容抖音包的压缩变量名和单字段解码写法，对抖音包也能还原全部类型的字段布局。
+
 ## 2026-11-07
 
 - 账号、总览和区服列表改为显示区服名称（如“海岛1986服”），并保留 worldId 便于核对；CLI `accounts list` 与 `worlds` 同步显示。协议本身不返回区服名，名称按客户端 `WorldIdRule` 从 `worldId` 计算，大区 3、4 分别为海港、海灯。

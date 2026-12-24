@@ -285,9 +285,9 @@ MonthCardDailyRewardRequest          领取月卡每日奖励，无响应类型
 
 ## 6. 配置表
 
-配置表不在游戏包里，是 Cocos 的独立远程 bundle `config_cn`，运行时从 `https://dhyaoj-cdn.khlgamen.com/HotUpdateRes/wx/remote/config_cn/` 下载，整包被打成单个 JSON，共 **591 张表**。三个来源按优先级：环境变量 `CW_CONFIG_PACK`、`work/cdn/config_cn_pack.json`、微信缓存 `%APPDATA%\Tencent\xwechat\radium\users\*\applet\local\wx2ea52a972ea18e5e\usr\gamecaches\config_cn\*.json`。
+配置表不在游戏包里，是 Cocos 的独立远程 bundle `config_cn`，运行时从 `https://dhyaoj-cdn.khlgamen.com/HotUpdateRes/wx/remote/config_cn/` 下载，整包被打成单个 JSON，共 **591 张表**。三个来源按优先级：环境变量 `CW_CONFIG_PACK`、客户端缓存、`work/cdn/config_cn_pack.json`。客户端缓存包括微信 `%APPDATA%\Tencent\xwechat\radium\users\*\applet\local\wx2ea52a972ea18e5e\usr\gamecaches\config_cn\*.json` 和抖音 `%APPDATA%\douyin\microGameCache\tt76340089e939a1bf02\user\gamecaches\config_cn\*.json`，取其中大于 1 MB、最新写入的文件，游戏更新后留下的旧包不会被选中。
 
-`src/config.mjs` 负责加载，`node tools/sync-config.mjs` 把缓存快照到 `work/cdn/`，`node src/app.mjs config [表名]` 查看。
+`src/config.mjs` 负责加载，`node tools/sync-config.mjs` 把客户端缓存快照到 `work/cdn/`，`node src/app.mjs config [表名]` 查看。
 
 几个关键表：
 

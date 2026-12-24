@@ -46,9 +46,9 @@ npm run sync-art              # 同步素材；缓存缺图可加 -- --fetch
 
 仓库不分发 `.proto` 或配置表，运行和部分测试需要本机游戏缓存。
 
-- `proto.mjs` 执行游戏自带 `game.js`，取得 protobufjs 编解码类。`protocol-source.mjs` 按 `CW_PROTO_BUNDLE`、微信缓存最高版本 `_src_chunks_.wxapkg`、`work/extracted/` 查找。
+- `proto.mjs` 执行游戏自带 `game.js`，取得 protobufjs 编解码类。`protocol-source.mjs` 按 `CW_PROTO_BUNDLE`、客户端缓存、`work/extracted/` 查找；客户端缓存为微信最高版本 `_src_chunks_.wxapkg` 和抖音 `%APPDATA%\douyin\microGameCache\resource\packages\tt76340089e939a1bf02\<版本>\src\chunks\bundle.*.js`（跳过 `package-cache-v2.json` 标记未就绪的版本），两边都有时先用最近下载的一边。抖音包用 `__tt_define__` 包装模块，读取时补别名；压缩变量名与微信包不同，`tools/describe.mjs` 的匹配不能写死变量名。
 - 无反射信息，使用 `tools/describe.mjs` 还原字段、`tools/ctx.mjs` 查压缩代码上下文。`work/extracted/` 可能落后于微信缓存，客户端逻辑以缓存最高版本的主包为准。请求名和响应名必须核对真实 `protocol[name]`，不能凭名称推测接口。
-- `config.mjs` 按 `CW_CONFIG_PACK`、`work/cdn/config_cn_pack.json`、微信缓存查找。同步命令是 `npm run sync-config`；旧注释中的 `tools/fetch-config.mjs` 已不存在。
+- `config.mjs` 按 `CW_CONFIG_PACK`、微信/抖音缓存中最新写入的资源包、`work/cdn/config_cn_pack.json` 查找；抖音缓存在 `%APPDATA%\douyin\microGameCache\tt76340089e939a1bf02\user\gamecaches\config_cn\`。`npm run sync-config` 只从客户端缓存复制到 `work/cdn/`。
 - `actions.mjs` 是协议操作目录，`mutate` 区分读写；`CW_DEBUG=1` 可同时在终端输出协议日志，原始日志默认写项目 `data/protocol.log`，主日志与 `.1` 按 `CW_PROTOCOL_LOG_MAX_BYTES`（默认 5 MB）轮转。
 
 ### 执行与调度
