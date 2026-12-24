@@ -3,20 +3,30 @@ import os from 'node:os';
 import path from 'node:path';
 
 // 客户端的配置表不在游戏包里，而是运行时从 CDN 拉取的独立 bundle `config_cn`，
-// 整包被 Cocos 打成单个 JSON。微信小游戏会把它缓存在本地，这里直接读缓存。
-// 缓存失效时用 `node tools/fetch-config.mjs` 重新下载。
+// 整包被 Cocos 打成单个 JSON。微信和抖音小游戏都会把它缓存在本地，这里直接读缓存；
+// `npm run sync-config` 把缓存复制到 work/cdn，缓存被清掉后仍可使用。
 export const APPID = 'wx2ea52a972ea18e5e';
+const DOUYIN_APPID = 'tt76340089e939a1bf02';
 export const CONFIG_PACK_PATH = path.resolve(import.meta.dirname, '../work/cdn/config_cn_pack.json');
 
 // 资源是服务端数字枚举，数字到字符串 id 的映射只存在于客户端的生成代码里。
 export const RESOURCE = { 1: 'EXP', 3: 'GOLD', 4: 'RUBY', 5: 'ARENA_POINT', 6: 'LEAGUE_POINT', 7: 'SNOWBALL_STAMINA' };
 
+function cacheDirs() {
+  const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+  const dirs = [path.join(appData, 'douyin', 'microGameCache', DOUYIN_APPID, 'user', 'gamecaches', 'config_cn')];
+  const users = path.join(appData, 'Tencent', 'xwechat', 'radium', 'users');
+  if (fs.existsSync(users)) {
+    for (const user of fs.readdirSync(users)) {
+      dirs.push(path.join(users, user, 'applet', 'local', APPID, 'usr', 'gamecaches', 'config_cn'));
+    }
+  }
+  return dirs;
+}
+
 function cachedPackCandidates() {
-  const users = path.join(os.homedir(), 'AppData', 'Roaming', 'Tencent', 'xwechat', 'radium', 'users');
-  if (!fs.existsSync(users)) return [];
   const found = [];
-  for (const user of fs.readdirSync(users)) {
-    const dir = path.join(users, user, 'applet', 'local', APPID, 'usr', 'gamecaches', 'config_cn');
+  for (const dir of cacheDirs()) {
     if (!fs.existsSync(dir)) continue;
     for (const file of fs.readdirSync(dir)) {
       if (file.endsWith('.json')) found.push(path.join(dir, file));
@@ -25,13 +35,20 @@ function cachedPackCandidates() {
   return found;
 }
 
-// 缓存目录里同时躺着 bundle 描述文件和打包好的资源，取最大的那个就是资源包。
+// 缓存目录里同时躺着 bundle 描述文件和打包好的资源包；游戏更新后旧包可能还在，取最新写入的资源包。
+export function findCachedConfigPack() {
+  const candidates = cachedPackCandidates()
+    .map(file => ({ file, stat: fs.statSync(file) }))
+    .filter(({ stat }) => stat.size > 1_000_000);
+  if (!candidates.length) return null;
+  return candidates.sort((a, b) => b.stat.mtimeMs - a.stat.mtimeMs)[0].file;
+}
+
 export function findConfigPack() {
   if (process.env.CW_CONFIG_PACK && fs.existsSync(process.env.CW_CONFIG_PACK)) return process.env.CW_CONFIG_PACK;
-  if (fs.existsSync(CONFIG_PACK_PATH)) return CONFIG_PACK_PATH;
-  const candidates = cachedPackCandidates().filter((file) => fs.statSync(file).size > 1_000_000);
-  if (!candidates.length) return null;
-  return candidates.sort((a, b) => fs.statSync(b).size - fs.statSync(a).size)[0];
+  const cached = findCachedConfigPack();
+  if (cached) return cached;
+  return fs.existsSync(CONFIG_PACK_PATH) ? CONFIG_PACK_PATH : null;
 }
 
 // 打包格式是嵌套数组，每张表都是 [索引, "表名", {data: [...]}]。递归把带名字的对象捞出来。
@@ -56,7 +73,7 @@ export function extractTables(pack) {
 }
 
 export function loadTables(file = findConfigPack()) {
-  if (!file) throw new Error('找不到配置表缓存，先运行 node tools/fetch-config.mjs');
+  if (!file) throw new Error('找不到配置表缓存，先在电脑版微信或电脑版抖音打开一次游戏，或设置 CW_CONFIG_PACK');
   return extractTables(JSON.parse(fs.readFileSync(file, 'utf8')));
 }
 

@@ -4,35 +4,51 @@ import { PROTO_BUNDLE as BUNDLE, readProtocolSource } from '../src/protocol-sour
 // all, only hard-coded encode/decode bodies per type. Field numbers and names therefore
 // have to be read back out of those bodies.
 
-const WIRE_CALL = /t\.uint32\((\d+)\)\.([A-Za-z0-9_]+)\(e\.([A-Za-z0-9_.]+)/g;
-const CASE_SCALAR = /case (\d+):o\.([A-Za-z0-9_]+)=t\.([A-Za-z0-9_]+)\(\)/g;
-const CASE_ARRAY = /case (?<num>\d+):o\.(?<field>[A-Za-z0-9_]+)&&o\.\k<field>\.length\|\|\(o\.\k<field>=\[\]\),o\.\k<field>\.push\(tf\.protocol\.(?<type>[A-Za-z0-9_]+)\.decode/g;
-const CASE_MSG = /case (\d+):o\.([A-Za-z0-9_]+)=tf\.protocol\.([A-Za-z0-9_]+)\.decode/g;
+// 微信与抖音的包压缩出来的变量名不同（微信 `t.string()`、`tf.protocol.X`、`i>>>3`，
+// 抖音 `e.string()`、`i.protocol.X`、`a>>>3`），所以变量位置一律按任意标识符匹配。
+const WIRE_CALL = /[\w$]+\.uint32\((\d+)\)\.([A-Za-z0-9_]+)\([\w$]+\.([A-Za-z0-9_.]+)/g;
+const CASE_SCALAR = /case (\d+):[\w$]+\.([A-Za-z0-9_]+)=[\w$]+\.([A-Za-z0-9_]+)\(\)/g;
+const CASE_ARRAY = /case (?<num>\d+):(?<obj>[\w$]+)\.(?<field>[A-Za-z0-9_]+)&&\k<obj>\.\k<field>\.length\|\|\(\k<obj>\.\k<field>=\[\]\),\k<obj>\.\k<field>\.push\([\w$]+\.protocol\.(?<type>[A-Za-z0-9_]+)\.decode/g;
+const CASE_MSG = /case (\d+):[\w$]+\.([A-Za-z0-9_]+)=[\w$]+\.protocol\.([A-Za-z0-9_]+)\.decode/g;
 const CASE_COND = /case (\d+):/g;
 
 const source = readProtocolSource();
+
+// 类型挂在一个命名空间对象上，微信包里叫 `i`，抖音包里叫 `s`；取声明次数最多的那个。
+function namespaceName() {
+  const counts = new Map();
+  for (const match of source.matchAll(/[,;{(\s]([A-Za-z_$][\w$]*)\.[A-Z][A-Za-z0-9_]*=function\(\)\{/g)) {
+    counts.set(match[1], (counts.get(match[1]) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'i';
+}
+
+const ns = namespaceName();
+const nsPattern = ns.replace(/\$/g, '\\$');
 const indexes = new Map();
-// 前缀有两种：组内其余项是 `,i.X=...`，组里第一项是 `}).X=...`（见 findType）。
-for (const match of source.matchAll(/(?:^|[,;{(]i\.|\}\)\.)([A-Za-z0-9_]+)=function\(\)\{/g)) {
+// 前缀有两种：组内其余项是 `,i.X=...`（抖音组首是 `return s.X=...`），微信组首是 `}).X=...`（见 findType）。
+for (const match of source.matchAll(new RegExp(`(?:^|[,;{(\\s]${nsPattern}\\.|\\}\\)\\.)([A-Za-z0-9_]+)=function\\(\\)\\{`, 'g'))) {
   indexes.set(match[1], match.index + match[0].length - 1);
 }
+const NEXT_TYPE = new RegExp(`(?:,${nsPattern}\\.|\\}\\)\\.)[A-Za-z0-9_]+=function\\(\\)\\{`, 'g');
 
 function typeNames() {
   return [...indexes.keys()].sort();
 }
 
-// 类型是按对象字面量成组声明的，组里的第一项写成 `((i={}).X=function(){`，
+// 微信包按对象字面量成组声明类型，组里的第一项写成 `((i={}).X=function(){`，
 // 其余项写成 `,i.X=function(){`。只认前一种前缀会漏掉每组第一个类型
 // （AchievementInfoRequest 就是这么被漏掉的），所以两种都试。
 function findType(name) {
   let start = -1;
-  for (const prefix of [`i.${name}=function(){`, `}).${name}=function(){`]) {
+  for (const prefix of [`${ns}.${name}=function(){`, `}).${name}=function(){`]) {
     const at = source.indexOf(prefix);
     if (at >= 0 && (start < 0 || at < start)) start = at;
   }
   if (start < 0) return null;
-  const next = source.indexOf(',i.', start + 1);
-  const end = next < 0 ? source.length : next;
+  NEXT_TYPE.lastIndex = start + 1;
+  const next = NEXT_TYPE.exec(source);
+  const end = next ? next.index : source.length;
   return source.slice(start, end);
 }
 
@@ -40,9 +56,9 @@ function fields(name) {
   const raw = findType(name);
   if (!raw) throw new Error(`unknown type: ${name}`);
   // protobufjs emits `switch (i>>>3) { case N: ... }` for multi-field types but a bare
-  // `i>>>3==N? ... :` ternary when the type has a single field. Normalise so one set of
-  // patterns covers both.
-  const body = raw.replace(/i>>>3==(\d+)\?\(?/g, 'case $1:');
+  // `i>>>3==N? ... :` ternary (WeChat) or `if(a>>>3==N) ... else` (Douyin) when the type
+  // has a single field. Normalise so one set of patterns covers all of them.
+  const body = raw.replace(/(?:if\()?[\w$]+>>>3==(\d+)(?:\?\(?|\))/g, 'case $1:');
   const out = new Map();
   const ensure = (number) => {
     if (!out.has(number)) out.set(number, { number, name: null, kind: 'unknown', type: null });

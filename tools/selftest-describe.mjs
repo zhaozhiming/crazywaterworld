@@ -8,14 +8,20 @@ function layout(name) {
   return fields(name).map((field) => `${field.number}:${field.name}:${field.kind}:${field.type}`);
 }
 
-assert.deepEqual(layout('LoginResponse'), [
+// Newer clients append fields (LoginResponse.isChurnNew, LoginRequest.loginRateType);
+// the known ones must still come first with the same numbers.
+function leading(name, expected) {
+  assert.deepEqual(layout(name).slice(0, expected.length), expected, name);
+}
+
+leading('LoginResponse', [
   '1:result:scalar:int32',
   '2:playerInfo:message:PlayerInfo',
   '3:errorMessage:scalar:string',
   '4:initSeqNo:scalar:int32',
 ]);
 
-assert.deepEqual(layout('LoginRequest'), [
+leading('LoginRequest', [
   '1:testAccount:scalar:string',
   '4:language:scalar:string',
   '5:superToken:scalar:string',
