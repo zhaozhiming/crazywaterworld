@@ -42,15 +42,20 @@ export function beginOrderMaterialSpend(player, costs, label) {
   const account = accountKey(player);
   if (materialSpends.has(account)) throw new Error('上次加工品扣款尚未确认，请等待库存同步');
   const remaining = new Map();
+  const before = new Map();
   for (const row of list(costs, '加工品消费清单')) {
     if (typeof row?.id !== 'string' || !row.id || remaining.has(row.id)) throw new Error('加工品消费材料编号异常');
     const have = amount(row.have, '消费前材料库存');
     const need = amount(row.need, '加工品消费数量', true);
     if (need > have) throw new Error('加工品消费超过已核对库存');
     remaining.set(row.id, have - need);
+    before.set(row.id, have);
   }
   if (!remaining.size) throw new Error('加工品消费清单为空');
-  const handle = { account, remaining, label };
+  // snapshots counts inventory reads taken after this debit. The first read can
+  // still be the pre-debit balance. A later read that no longer matches that
+  // balance means the debit landed or production refilled the item.
+  const handle = { account, remaining, before, label, snapshots: 0, at: Date.now() };
   materialSpends.set(account, handle);
   return handle;
 }
@@ -65,8 +70,12 @@ export function confirmOrderMaterialSpends(player, stock) {
   const account = accountKey(player);
   const saved = materialSpends.get(account);
   if (!saved) return;
+  saved.snapshots += 1;
   for (const [id, after] of saved.remaining) {
-    if ((stock.get(id) ?? 0) <= after) saved.remaining.delete(id);
+    const observed = stock.get(id) ?? 0;
+    const moved = saved.snapshots >= 2 && observed !== saved.before.get(id);
+    const expired = saved.snapshots >= 2 && Date.now() - saved.at >= 60_000;
+    if (observed <= after || moved || expired) saved.remaining.delete(id);
   }
   if (!saved.remaining.size) { materialSpends.delete(account); return; }
   throw Object.assign(new Error((saved.label || '上次操作') + '的材料扣款尚未确认，等待库存同步后再使用加工品'), { code: 'ORDER_MATERIAL_SPEND_PENDING' });

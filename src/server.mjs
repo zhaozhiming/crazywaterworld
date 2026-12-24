@@ -405,7 +405,10 @@ export function createConsole({ host = '127.0.0.1', port = 17321 }) {
     instance.on('drop', ({ name, reason }) => emit(session, reason === 'duplicate' ? 'info' : 'warn',
       reason === 'duplicate' ? '已忽略服务器重复发送的消息' : '服务器消息序号不连续，已跳过这条消息',
       { diagnostic: name + ' · ' + reason }));
-    instance.on('warn', (message) => emit(session, 'warn', message === 'ping timeout' ? '服务器心跳超时，连接可能已经断了' : message));
+    instance.on('warn', (message) => emit(session, 'warn', message === 'ping timeout' ? '服务器心跳超时，正在重新连接' : message));
+    instance.on('reconnect', ({ attempt }) => {
+      if (session.client === instance) emit(session, 'info', '心跳超时后已重新连接' + (attempt > 1 ? '（第 ' + attempt + ' 次）' : '') + '，挂机继续');
+    });
     instance.on('fatal', ({ reason }) => {
       const message = reason === 'SCChannelExpired' ? '这个账号在别处登录了，本条连接被顶掉' : `连接被服务器中断（${reason}）`;
       instance.fatalReason = reason;
@@ -490,6 +493,9 @@ export function createConsole({ host = '127.0.0.1', port = 17321 }) {
 
   async function ensureConnected(session, account) {
     if (session.paused) throw new Error('账号已暂停，请先恢复托管');
+    if (session.client?.recovery) {
+      try { await session.client.recovery; } catch { /* 重连失败后走下面的重新连接 */ }
+    }
     if (session.connecting || !session.client?.connected || !session.player) await connect(session, account);
     bridgeFleetReservations(session.client, () => session.preferences, usageFor(session), exactAutomationId(session.player?.worldId));
     return session.client;

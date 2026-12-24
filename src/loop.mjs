@@ -148,6 +148,9 @@ export async function runLoop(client, protocol, {
   try{
   for (let round = 1; round <= total; round += 1) {
     if (stop.aborted) break;
+    if (client.recovery) {
+      try { await client.recovery; } catch { /* 重连失败时由断开事件结束挂机 */ }
+    }
     const empty = () => ({ planned: 0, results: [] });
     const summary = { round, startedAt: Math.floor(Date.now() / 1000), tasks: empty(), dailies: empty(), world: empty() };
     const settings = getSettings();
@@ -207,7 +210,7 @@ export async function runLoop(client, protocol, {
       finishEnabled: () => allowWorld('finishOrder'), getSettings, getUsage: usage,
       beforeStep: guard.before, afterStep: guard.after, cancelStep: guard.cancel };
     function phaseFailure(phase, title, error) {
-      if (!client.connected) throw error;
+      if (!client.connected && !client.recovering) throw error;
       const entry = { title,taskKey:({'万吨巨轮检查':'万吨巨轮','城战接续检查':'城战接续','装备锻造检查':'装备锻造','联盟情报':'联盟情报','世界Boss首战':'worldBoss','钓具养成':'fishEnhance','自动钓鱼':'autoFish','贸易港':'cargo'})[title], ok: false, ...(error.code === 'AUTOMATION_SKIP' ? { skipped: true, reason: error.message } : {}), error: error.message };
       summary[phase].results.push(entry);
       stepLog(phase)(entry);

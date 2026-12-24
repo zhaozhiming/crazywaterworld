@@ -58,7 +58,8 @@ npm run sync-art              # 同步素材；缓存缺图可加 -- --fetch
 - `loop.mjs` 编排自动任务，结合开关、状态、到期时间、推送和账本决定何时复查，并非第二轮计划必然为空。CLI 与控制台共用它，是否传 `isEnabled` 会影响路径，修改需检查两侧。
 - `server.mjs` 管理 HTTP API 与账号会话；同账号手动和挂机写操作经 `enqueue` 串行执行，新增写路由也必须接入。暂停、切号或等待期间关闭开关后，发送前再次检查。
 - 挂机一轮是一个 `enqueue` 任务，可持续一分钟以上。新增只读路由用 `readJob` 或 `progressionJob(..., { read: true })`，队列忙时经 `GameClient.interleaveRead` 插在两次请求之间。`PromptResponse` 没有请求编号，不能让读取与其他请求同时在途；这条通道只能用于确实不改变游戏状态的读取。
-- 连接断开或被顶号时，`connectionLost` 停止挂机并清除持久开关，不自动重连。自动重连和 Webhook 通知已暂时移除，需要时从 git 历史恢复 `reconnect.mjs`、`notify.mjs`。
+- 心跳超时后 `GameClient` 用原登录体重连并发送 `LoginFinishRequest`，成功则挂机继续；重连失败、连接断开或被顶号时，`connectionLost` 停止挂机并清除持久开关。被顶号不重连。Webhook 通知仍已移除，需要时从 git 历史恢复 `notify.mjs`。
+- 加工品扣款屏障在第一次后续库存仍高于预期余额时继续等待；之后库存已不等于扣款前数量，或满 60 秒仍未对上，就解除。生产补货不能让屏障一直挡住英雄、锻造和订单。
 - `reward-schedule.mjs` 记录奖励下次检查时间，相关推送提前唤醒。推送只触发串行检查，不能另开并行派遣绕过预算。
 - `accounts.mjs`、`capture.mjs`、`tools/mitm-*.mjs` 管理账号与采集；采集会临时改系统代理和用户证书。
 

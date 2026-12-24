@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readOrderReservedStock } from '../src/order-reservations.mjs';
+import { beginOrderMaterialSpend, confirmOrderMaterialSpends, readOrderReservedStock } from '../src/order-reservations.mjs';
 
 const now = Math.floor(Date.now() / 1000);
 const config = { tables: { CargoUnlockCfg: { data: [{ index: 1, playerLevel: 9 }] } } };
@@ -103,6 +103,18 @@ export async function testOrderReservations() {
       await assert.rejects(changed.read(), /账号身份已变化/, field + ' during ' + when);
     }
   }
+  // 第一次读到的仍可能是扣款前余额；之后库存已被生产补回时，不能一直等余额掉回去。
+  const player = { playerId: 77, worldId: 1000001, level: 20, guildId: 0 };
+  beginOrderMaterialSpend(player, [{ id: '种子', have: 5000, need: 1700 }], '选种厂排产');
+  assert.throws(() => confirmOrderMaterialSpends(player, new Map([['种子', 5000]])), /尚未确认/, 'the first snapshot may still be stale');
+  confirmOrderMaterialSpends(player, new Map([['种子', 6200]]));
+  confirmOrderMaterialSpends(player, new Map([['种子', 6200]]));
+
+  const unchanged = { playerId: 78, worldId: 1000001, level: 20, guildId: 0 };
+  beginOrderMaterialSpend(unchanged, [{ id: '种子', have: 5000, need: 1700 }], '选种厂排产');
+  assert.throws(() => confirmOrderMaterialSpends(unchanged, new Map([['种子', 5000]])), /尚未确认/);
+  assert.throws(() => confirmOrderMaterialSpends(unchanged, new Map([['种子', 5000]])), /尚未确认/, 'an unchanged balance stays pending until the sync window');
+
   const nestedId = fixture();
   nestedId.hook(name => { if (name === 'WeekOrderInfoRequest') nestedId.player.playerId.low = 2; });
   await assert.rejects(nestedId.read(), /账号身份已变化/, 'do not lose int64 precision in identity checks');
