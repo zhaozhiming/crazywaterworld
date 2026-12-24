@@ -72,6 +72,8 @@ export class GameClient extends EventEmitter {
     this.stopping = false;
     this.readGate = null;
     this.readTail = null;
+    this.recovering = false;
+    this.recovery = null;
   }
 
   get connected() {
@@ -85,6 +87,7 @@ export class GameClient extends EventEmitter {
 
   async connect(loginBody = this.login, { timeout = LOGIN_TIMEOUT_MS } = {}) {
     if (this.connected) throw new Error('already connected');
+    this.login = loginBody || this.login;
     this.stopping = false;
     this.setState('CONNECTING', this.url);
 
@@ -403,9 +406,11 @@ export class GameClient extends EventEmitter {
           if (now - this.lastPingTimestamp > PING_TIMEOUT_MS) {
             this.emit('warn', 'ping timeout');
             this.lastPingTimestamp = 0;
-            this.failConnection('心跳超时，连接已断开');
+            // 游戏客户端心跳超时后会重新登录并续上会话。这里同样重连，
+            // 只有重连失败才断开；被顶号仍由 SCChannelExpired 走原来的停止路径。
+            this.recovery = this.recoverFromPingTimeout();
           }
-        } else {
+        } else if (!this.recovering) {
           this.sendPing(now);
         }
       }
@@ -462,6 +467,33 @@ export class GameClient extends EventEmitter {
     for (const watcher of this.watchers.splice(0)) {
       clearTimeout(watcher.timer);
       watcher.reject(new Error(reason));
+    }
+  }
+
+  async recoverFromPingTimeout() {
+    if (this.recovering || this.stopping) return;
+    this.recovering = true;
+    this.releaseRequests('心跳超时，正在重新连接');
+    this.discardSocket('pingTimeout');
+    let lastError;
+    try {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        if (this.stopping) return;
+        try {
+          const body = await this.connect(this.login);
+          if (this.stopping) { this.stop(); return; }
+          this.send('LoginFinishRequest', {});
+          this.emit('reconnect', { attempt, player: body.playerInfo });
+          return body;
+        } catch (error) {
+          lastError = error;
+          if (error.loginResponse || this.stopping) break;
+          await sleep(1000 * attempt);
+        }
+      }
+      if (!this.stopping) this.failConnection('心跳超时，重新连接失败' + (lastError ? '：' + lastError.message : ''));
+    } finally {
+      this.recovering = false;
     }
   }
 
