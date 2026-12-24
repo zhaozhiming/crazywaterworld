@@ -407,7 +407,7 @@ export function createConsole({ host = '127.0.0.1', port = 17321 }) {
       { diagnostic: name + ' · ' + reason }));
     instance.on('warn', (message) => emit(session, 'warn', message === 'ping timeout' ? '服务器心跳超时，正在重新连接' : message));
     instance.on('reconnect', ({ attempt }) => {
-      if (session.client === instance) emit(session, 'info', '心跳超时后已重新连接' + (attempt > 1 ? '（第 ' + attempt + ' 次）' : '') + '，挂机继续');
+      if (session.client === instance) emit(session, 'info', '心跳超时后已重新连接' + (attempt > 1 ? '（第 ' + attempt + ' 次）' : '') + (session.loop.running ? '，挂机继续' : ''));
     });
     instance.on('fatal', ({ reason }) => {
       const message = reason === 'SCChannelExpired' ? '这个账号在别处登录了，本条连接被顶掉' : `连接被服务器中断（${reason}）`;
