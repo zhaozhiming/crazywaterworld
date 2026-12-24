@@ -219,6 +219,10 @@ export class GameClient extends EventEmitter {
 
   request(name, body, responseName = `${name.slice(0, -7)}Response`, timeout = 15000) {
     if (this.heldByRead()) return this.readGate.then(() => this.request(name, body, responseName, timeout));
+    // 心跳重连期间先等重连结束，避免这一轮因为“尚未连接”直接中止挂机。
+    if (this.recovering && this.recovery) {
+      return this.recovery.then(() => this.request(name, body, responseName, timeout), () => this.request(name, body, responseName, timeout));
+    }
     return new Promise((resolve, reject) => {
       const entry = { name, responseName, resolve, reject, timer: null, order: this.sendOrder };
       entry.timer = setTimeout(() => {
@@ -241,6 +245,9 @@ export class GameClient extends EventEmitter {
   // 这类请求用 sendWatch：发送后守着 prompt 一小段时间，守到了就是被拒，没守到就当作成功。
   sendWatch(name, body, { window = 350 } = {}) {
     if (this.heldByRead()) return this.readGate.then(() => this.sendWatch(name, body, { window }));
+    if (this.recovering && this.recovery) {
+      return this.recovery.then(() => this.sendWatch(name, body, { window }), () => this.sendWatch(name, body, { window }));
+    }
     const order = this.sendOrder;
     this.sendOrder += 1;
     const seq = this.send(name, body);

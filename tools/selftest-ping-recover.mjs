@@ -24,7 +24,14 @@ client.on('reconnect', event => recovered.push(event.attempt));
 
 client.lastPingTimestamp = Date.now() - 2000;
 client.tick();
+assert.equal(client.recovering, true);
+const pending = client.request('OnWaterRequest', {}, 'OnWaterResponse', 200).then(
+  () => 'sent',
+  error => error.message,
+);
 await client.recovery;
+const outcome = await pending;
+assert.notEqual(outcome, 'not connected', 'a request started during reconnect must not fail as disconnected');
 assert.equal(connects, 1);
 assert.deepEqual(recovered, [1]);
 assert.equal(closes.length, 0, 'a successful reconnect must not look like a dropped connection');
