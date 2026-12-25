@@ -410,7 +410,7 @@ function configRender() {
     configLegacyGroups.set('schedule-' + (configGroups.length + index), id);
     let group = groups.find(item => item.id === id);
     if (!group) { group = { id, title, category: 'daily', fields: [] }; groups.push(group); }
-    for (const task of tasks.filter(task => task.group === name)) if (!group.fields.some(field => field.key === 'schedule.' + task.key)) group.fields.push(configField('schedule.' + task.key, task.label, 'switch', task.key === 'heroRecruitRewards' ? { help: '只领取本赛季已达标的英雄累计招募奖励，不消耗招募券或钻石。与藏品领奖分别控制，不受日常行动开关控制，暂停托管时停止。' } : {}));
+    for (const task of tasks.filter(task => task.group === name)) if (!group.fields.some(field => field.key === 'schedule.' + task.key)) group.fields.push(configField('schedule.' + task.key, task.label, 'switch', task.key === 'heroRecruitRewards' ? { help: '只领取本赛季已达标的英雄累计招募奖励，不消耗招募券或钻石。与藏品领奖分别控制，不受日常行动开关控制，暂停托管时停止。' } : task.key === 'arena' ? { help: '日常 3 次完成后，继续使用剩余挑战券。优先挑战排名更高的对手；没有更高排名时，对更低排名使用扫荡。不购买挑战券。' } : task.key === 'leagueFight' ? { help: '默认关闭。使用现有积分赛挑战券挑战当前对手，优先战力较低者。不刷新对手，不购买挑战券。' } : task.key === 'dualCombine' ? { help: '默认关闭。使用现有工坊体力生产棋子，并合成、提交已备齐的订单。不购买体力，不出售棋子。' } : {}));
   });
   groups.find(g => g.id === 'rewards').title = '任务与领奖';
   const trialGroup = groups.find(g => g.id === 'daily-challenges');

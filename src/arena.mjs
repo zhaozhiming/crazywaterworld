@@ -83,6 +83,92 @@ async function runArena({ client, protocol, action, timeout, allowAction }) {
   }
 }
 
+function arenaTickets(resources) {
+  const tickets = resources?.list?.find(row => row.res === 5);
+  const amount = tickets ? toNumber(tickets.amount) : NaN;
+  return Number.isSafeInteger(amount) ? amount : null;
+}
+
+function pickArenaTarget(info, playerId) {
+  const self = info?.myself;
+  const selfId = uidText(self?.id) ?? uidText(playerId);
+  if (!selfId || !Number.isSafeInteger(self.rankNo) || self.rankNo < 1 || !Array.isArray(info.challenges)) return null;
+  const ranks = new Map();
+  const contested = new Set();
+  for (const row of [...(info.top3 ?? []), ...info.challenges, self]) {
+    if (ranks.has(row.rankNo) && uidText(ranks.get(row.rankNo).id) !== uidText(row.id)) contested.add(row.rankNo);
+    ranks.set(row.rankNo, row);
+  }
+  const roster = [...ranks.values()].sort((a, b) => a.rankNo - b.rankNo);
+  const targets = roster.filter((row, i) => !contested.has(row.rankNo)
+    && (self.rankNo <= 10 || (i >= 3 && row.rankNo > 3 && info.challenges.includes(row)))
+    && Number.isSafeInteger(row.rankNo) && row.rankNo > 0 && row.rankNo < self.rankNo
+    && uidText(row.id) && uidText(row.id) !== selfId && Number.isFinite(toNumber(row.power)));
+  return targets.sort((a, b) => toNumber(a.power) - toNumber(b.power) || b.rankNo - a.rankNo)[0] ?? null;
+}
+
+function lowerArenaTarget(info, playerId) {
+  const self = info?.myself;
+  const selfId = uidText(self?.id) ?? uidText(playerId);
+  if (!selfId || !Array.isArray(info?.challenges)) return null;
+  return info.challenges.find(row => Number.isSafeInteger(row.rankNo) && row.rankNo > self.rankNo
+    && uidText(row.id) && uidText(row.id) !== selfId) ?? null;
+}
+
+export async function runArenaTickets(client, protocol, player, { enabled = () => true, report } = {}) {
+  if (!enabled() || !client.connected) return;
+  const daily = await client.request('DailyTaskInfoRequest', {}, 'DailyTaskInfoResponse', 8000);
+  const task = daily.dailyTask?.find(row => row.id === 1005);
+  if (!task || task.progress < task.targetProgress) return;
+  for (let n = 0; n < 10 && enabled() && client.connected; n += 1) {
+    const [info, resources] = await Promise.all([
+      client.request('ArenaInfoRequest', {}, 'ArenaInfoResponse', 8000),
+      client.request('AllResourceRequest', {}, 'AllResourceResponse', 8000),
+    ]);
+    const tickets = arenaTickets(resources);
+    if (tickets == null) { report?.({ skipped: true, reason: '挑战券余额未确认', label: '竞技场挑战' }); return; }
+    if (tickets < 1) { report?.({ skipped: true, reason: '挑战券已用完', label: '竞技场挑战' }); return; }
+    const target = pickArenaTarget(info, player?.playerId);
+    if (target) {
+      const id = BigInt(uidText(target.id));
+      const challengeId = { low: Number(BigInt.asIntN(32, id)), high: Number(id >> 32n), unsigned: false };
+      const beforeTimes = info.dailyChallengeTimes ?? 0;
+      try {
+        const body = await client.request('ArenaChallengeRequest', { rank: target.rankNo, challengeId }, 'ArenaChallengeResponse', 15000);
+        if (body?.isChange) { report?.({ skipped: true, reason: '对手排名已变更，等待新名单', label: '竞技场挑战' }); return; }
+        const after = await client.request('ArenaInfoRequest', {}, 'ArenaInfoResponse', 8000);
+        const confirmed = uidText(body?.reportId) || (after.dailyChallengeTimes > beforeTimes);
+        report?.({ ok: confirmed, sent: true, status: confirmed ? 'confirmed' : 'unknown',
+          label: '竞技场挑战第 ' + target.rankNo + ' 名', reason: confirmed ? '' : '挑战已发送，次数尚未确认' });
+        if (!confirmed) return;
+      } catch (error) {
+        report?.({ ok: false, label: '竞技场挑战', error: error.message });
+        return;
+      }
+      continue;
+    }
+    if (!protocol.ArenaSweepRequest || !lowerArenaTarget(info, player?.playerId)) {
+      report?.({ skipped: true, reason: '没有可挑战或可扫荡的对手', label: '竞技场挑战' });
+      return;
+    }
+    const beforeTimes = info.dailyChallengeTimes ?? 0;
+    try {
+      await client.sendWatch('ArenaSweepRequest', {}, { window: 600 });
+      const [afterInfo, afterResources] = await Promise.all([
+        client.request('ArenaInfoRequest', {}, 'ArenaInfoResponse', 8000),
+        client.request('AllResourceRequest', {}, 'AllResourceResponse', 8000),
+      ]);
+      const confirmed = (afterInfo.dailyChallengeTimes > beforeTimes) || (arenaTickets(afterResources) < tickets);
+      report?.({ ok: confirmed, sent: true, status: confirmed ? 'confirmed' : 'unknown',
+        label: '竞技场扫荡', reason: confirmed ? '' : '扫荡已发送，次数尚未确认' });
+      if (!confirmed) return;
+    } catch (error) {
+      report?.({ ok: false, label: '竞技场扫荡', error: error.message });
+      return;
+    }
+  }
+}
+
 export const arenaDailyDriver = {
   id: 1005, title: '竞技场战斗',
   probes: [['ArenaInfoRequest', {}], ['AllResourceRequest', {}]],

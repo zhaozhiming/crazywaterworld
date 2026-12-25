@@ -4,7 +4,10 @@ import { uidText } from './hero-equipment.mjs';
 // A queue update can arrive before the resource snapshot reflects its debit.
 // Keep this barrier by role/world (not connection) until a later gold read has
 // accounted for that write. Only an attributed server refusal cancels it.
+// Income can hide the debit, and a stale high balance must not block forever:
+// after two later reads, a changed balance or a 60s wait releases the barrier.
 const pending = new Map();
+const GOLD_SYNC_WAIT_MS = 60_000;
 
 export function goldAccountKey(player) {
   const uid = uidText(player?.playerId);
@@ -23,7 +26,12 @@ export function reconcileGold(player, value) {
   const key = goldAccountKey(player);
   const balance = balanceNumber(value);
   const saved = pending.get(key);
-  if (saved && balance <= saved.expectedAfter) pending.delete(key);
+  if (!saved) return true;
+  saved.snapshots += 1;
+  const debited = balance <= saved.expectedAfter;
+  const moved = saved.snapshots >= 2 && balance !== saved.balanceBefore;
+  const expired = saved.snapshots >= 2 && Date.now() - saved.at >= GOLD_SYNC_WAIT_MS;
+  if (debited || moved || expired) pending.delete(key);
   return !pending.has(key);
 }
 
@@ -34,7 +42,7 @@ export function reserveGold(player, value, cost, request) {
     throw new Error('无法确认本次金币消耗');
   }
   if (!reconcileGold(player, balance)) throw new Error('上次操作的金币扣款尚未同步，等待余额更新');
-  const ticket = { key, request, expectedAfter: balance - cost };
+  const ticket = { key, request, expectedAfter: balance - cost, balanceBefore: balance, at: Date.now(), snapshots: 0 };
   pending.set(key, ticket);
   return ticket;
 }

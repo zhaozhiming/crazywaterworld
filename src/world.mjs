@@ -1071,6 +1071,29 @@ export async function runWorldRound(client, protocol, plan, {
     if (step.kind === 'finishOrder' || step.kind === 'denyOrder') attemptedOrders.add(step.body.index);
   }
   result.followupCount = 0;
+  const harvested = result.results.some(row => row.ok && row.step?.request === 'FarmHarvestRequest');
+  const farmSettings = options.getSettings?.() ?? options.settings;
+  const canPlant = harvested && farmSettings?.farm?.enabled && (farmSettings.farm.autoPlant || farmSettings.farm.customPlant)
+    && (!options.enabled || options.enabled('farm'));
+  if (canPlant) {
+    try {
+      const survey = await surveyWorld(client, protocol, { config, player });
+      const allow = kind => kind === 'farm' && (!options.enabled || options.enabled('farm'));
+      const followup = planWorld(survey, { config, enabled: allow, settings: options.getSettings?.() ?? options.settings,
+        usage: options.getUsage?.() ?? options.usage });
+      followup.actions = followup.actions.filter(step => step.request === 'FarmPlantRequest');
+      if (followup.actions.length) {
+        const { results } = await runWorld(client, protocol, followup, { ...execution, enabled: allow });
+        result.followupCount += results.length;
+        result.results.push(...results);
+      }
+    } catch (error) {
+      const entry = { step: { kind: 'farm', label: '收割后补种空地' }, ok: false, error: error.message };
+      result.followupCount += 1;
+      result.results.push(entry);
+      options.onStep?.(entry);
+    }
+  }
   if (!canFinish()) return result;
   const slots = orderSlotsAfterHarvest(plan, result.results, attemptedOrders);
   if (!slots.size) return result;
