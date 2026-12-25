@@ -78,8 +78,9 @@ ChurnInfo            UltraOpen            BlackList
 | 4 | RUBY | 钻石 | 5785 |
 | 5 | ARENA_POINT | 挑战券 | 10 |
 | 6 | LEAGUE_POINT | 积分赛挑战券 | 10 |
+| 8 | DUAL_COMBINE_STAMINA | 工坊体力 |  |
 
-数字枚举到字符串 id 的映射只存在于客户端生成代码里：`Resource = {1:"EXP", 3:"GOLD", 4:"RUBY", 5:"ARENA_POINT", 6:"LEAGUE_POINT"}`（2 被跳过）。展示名再经 CDN 的 `ResourceCfg` 表解析。
+数字枚举到字符串 id 的映射只存在于客户端生成代码里：`Resource = {1:"EXP", 3:"GOLD", 4:"RUBY", 5:"ARENA_POINT", 6:"LEAGUE_POINT"}`（2 被跳过）。工坊体力是 `DUAL_COMBINE_STAMINA`，资源编号 8。展示名再经 CDN 的 `ResourceCfg` 表解析。
 
 道具实测：共 52 种、308650 个。数量靠前的有 `英雄经验` 290020、`木材` 1200、`玻璃` 1200、`加速器` 801、`建筑蓝图` 74、`橙卡万能碎片` 26、`抽卡券` 9。
 
@@ -469,7 +470,7 @@ node tools/selftest-describe.mjs    # 字段布局还原自检
 - 常量散在几张 param 表里：`制造位上限=6` 在 `BuildingProduceParamCfg`，
   `产品存量初始上限=50`、`初始人口上限=10` 在 `GameParamCfg`，`订单每日上限=40` 在 `OrderParamCfg`。
   按名字查时要跨表查，只查一张表会拿到 0（本轮踩过：制造位上限读成 0，导致所有工厂都被判定为队列已满）。
-- `AllResourceResponse.list[].res` 是数字（`{EXP:1, GOLD:3, RUBY:4, ARENA_POINT:5, LEAGUE_POINT:6}`），
+- `AllResourceResponse.list[].res` 是数字（`{EXP:1, GOLD:3, RUBY:4, ARENA_POINT:5, LEAGUE_POINT:6, DUAL_COMBINE_STAMINA:8}`），
   而配置表的消耗项写的是名字（`GOLD`、`木材`），两边要分开对待。
 
 ### 12.3 收成品、排产与升级的实测时序
@@ -725,6 +726,9 @@ node tools/selftest-describe.mjs    # 字段布局还原自检
 
 - `DispEquip.star` 是锻造随机得到的装备星级，只影响 `EquipAttrCfg` 的等级上限，不代表已养成；自动分解只看 `level <= 1`、`refineLv == 0` 且没有属性洗练记录。`DispPet` 的 `level` 和 `star` 才表示海兽已投入养成。
 - 当前协议没有 `LeagueFormationRequest`；本人的积分赛编队从 `LeagueInfoResponse.ownFormations`（字段 5，重复 `LeagueFormation`）读取，`LeagueFormationResponse` 只用于保存编队。
+- 积分赛挑战：先 `LeagueRefreshRivalRequest{isRefresh:false}` 读取当前对手，再 `LeagueFightRequest{playerId}`。`isRefresh:true` 会按 `LeagueParamCfg`「跨服积分赛刷新消耗」扣钻石，挂机不发。挑战券是资源 6；券不足时客户端会买券，挂机不买。
+- 竞技场扫荡：`ArenaSweepRequest` 在当前协议里没有字段，客户端传入的 `challengeId/rank` 不会被编码。扫荡后回读 `ArenaInfoResponse.dailyChallengeTimes` 或挑战券确认。日常 1005 完成后，挂机仍可用剩余挑战券继续挑战或扫荡。
+- 工坊：`DualCombineInfoResponse.cells[]` 为 `DispDualCombineCell{cellId,state,piece}`，状态 `DCS_LOCKED=0`、`DCS_HALF_LOCKED=1`、`DCS_UNLOCKED=2`。生产 `DualCombineProduceRequest{cellId}`，合成 `DualCombineMoveRequest{fromCellId,toCellId}`，交单 `DualCombineSubmitOrderRequest{slot}` 没有配套响应，需回读订单。生产器冷却看 `piece.produceCdTs`，单位是服务器秒。订单只统计已解锁格子上的棋子。
 - `WorldCity` 的本盟现场数量由 `attackFleetNum + priorityAtkFleetNum` 加上 `battlePoints` 中左侧非 NPC 且属于本盟的交战点组成；已同步在途舰队从 `WorldInfoResponse.fleets` 读取：`state == 2`、`targetCityId` 为目标城、`owner.guildId` 为本盟，并按 `owner.playerId` 排除 MyFleets 已统计的本人舰队。归属或数量无法确认时不当作 0。
 - `SetFleetAutoFightRequest { buildingIds[], isOn }` 没有配套响应；关闭后回读 `MyFleetsResponse.fleets[].autoFight.isOn` 确认。城战原生委任设置 -1 按 VIP 额度等待，0 关闭后接管，N 表示原生先用 N 次再关闭。
 

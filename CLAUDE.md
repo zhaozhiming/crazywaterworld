@@ -91,7 +91,7 @@ npm run sync-art              # 同步素材；缓存缺图可加 -- --fetch
 - `automation-settings.mjs` 保存 `automation-settings.json` 与 `automation-usage.json`，按账号管理。导出只含设置，兼容旧 `crazywaterword-automation` 格式，不能导出凭据或账本。
 - `createUsageLedger` 在发送前持久占用预算，确认后登记，明确未发送或拒绝才取消。日计数按北京时间换日，带 `uniqueKey` 的未知 pending 跨日保留；重启、导入或保存设置不能清零记录。未知结果不当成成功，也不能直接重试。
 - `automation-policy.mjs` 计算消费、保留量、次数限制与总预算。钻石总开关默认 false、总日预算默认 2000、保留阈值默认 0；日预算 0 禁止自动钻石。模块预算和总预算同时检查，加速器共用保留量。
-- 原主分支的 `order-reservations.mjs`、`gold-reservations.mjs`、`fleet-reservations.mjs` 继续协调材料、金币和舰队/汽油。已确认扣款可能早于库存同步，因此进程内记录按账号跨重连保留，进程重启后清空；与持久账本共同防止旧余额被重复使用。
+- 原主分支的 `order-reservations.mjs`、`gold-reservations.mjs`、`fleet-reservations.mjs` 继续协调材料、金币和舰队/汽油。已确认扣款可能早于库存同步，因此进程内记录按账号跨重连保留，进程重启后清空；与持久账本共同防止旧余额被重复使用。金币屏障在余额降到扣款后金额、连续两次读取后余额已变化，或连续两次读取且超过 60 秒时解除，避免收入盖过扣款后一直卡住。
 - 新增消耗型玩法需接入适用的两层检查，保留周订单、贸易港和居民订单用料。日常动作在预算占用后等待期间被关闭时取消 ticket，已发送但结果未知则保留预算。
 
 ### 舰队与额外玩法

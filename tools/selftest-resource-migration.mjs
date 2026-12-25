@@ -193,5 +193,28 @@ await check('新锻造未知结果保留材料，明确拒绝撤销材料占用'
   }
 });
 
+await check('金币余额未下降时，连续两次读取且超过 60 秒后解除屏障', async () => {
+  const player = { playerId: 88001, worldId: 2004001001 };
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    reserveGold(player, 1000, 10, 'MakeEquipRequest');
+    assert.equal(reconcileGold(player, 1000), false);
+    assert.equal(reconcileGold(player, 1000), false, '未满 60 秒且余额未变时继续等待');
+    now += 60_000;
+    assert.equal(reconcileGold(player, 1000), true);
+  } finally {
+    Date.now = realNow;
+  }
+});
+
+await check('金币收入盖过扣款后，连续两次读取且余额已变化时解除屏障', async () => {
+  const player = { playerId: 88002, worldId: 2004001001 };
+  reserveGold(player, 1000, 10, 'UpgradeBuildingRequest');
+  assert.equal(reconcileGold(player, 1000), false);
+  assert.equal(reconcileGold(player, 1200), true);
+});
+
 console.log(`${results.filter(row => row.passed).length}/${results.length} 通过；${directory}`);
 if (results.some(row => !row.passed)) process.exitCode = 1;

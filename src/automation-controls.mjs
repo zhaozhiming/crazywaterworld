@@ -33,8 +33,8 @@ const nativeKeys = new Set(['trialPaidSweep','trialAdSweep','diveEnhance','autoD
 for (const task of automationTasks) {
  if (nativeKeys.has(task.key)) continue;
  const group = ['freeRecruit','ticketRecruit','freeAntiqueRecruit','antiqueRecruitRewards','heroRecruitRewards','heroAdRecruit','antiqueAdRecruit'].includes(task.key) ? '日常招募' : ['周期活动','限时活动'].includes(task.group) ? '活动' : ['联盟','挑战'].includes(task.group) ? '世界与挑战' : task.group === '日常' ? '日常行动' : task.group === '海面' ? '基地' : '任务与领奖';
- const gates = task.group==='日常' ? ['loop.dailies','dailies.enabled'] : task.key==='weekFactory'||task.key==='adSpeedUpBuilding'?['loop.world','building.enabled']:task.key==='adSpeedUpProduce'?['loop.world','factory.enabled']:task.key==='adSpeedUpMuseum'?['loop.world']:[];
- add('schedule.'+task.key,task.label,group,{gates,taskKey:task.key,...(task.key==='pirate'?{help:'在游戏配置 → 世界 → 海盗日常扫荡选择种类。只使用每日免费次数，无需派舰队，不消耗汽油；与首杀配置独立。'}:{}),...(task.key==='guildTitleReward'?{help:'默认开启，每天只领取服务器确认可领的职级礼包；结果未知时保留记录，不重复提交。'}:{}),...(task.key==='seasonChest'?{help:'默认关闭。每箱消耗服务器指定的 3 把赛季钥匙，钥匙不足时等待，不花钻石。钥匙在进入新赛季时清零。'}:{})});
+ const gates = task.group==='日常' ? ['loop.dailies','dailies.enabled'] : task.key==='leagueFight'?['loop.dailies','dailies.enabled']:task.key==='dualCombine'?['loop.world']:task.key==='weekFactory'||task.key==='adSpeedUpBuilding'?['loop.world','building.enabled']:task.key==='adSpeedUpProduce'?['loop.world','factory.enabled']:task.key==='adSpeedUpMuseum'?['loop.world']:[];
+ add('schedule.'+task.key,task.label,group,{gates,taskKey:task.key,...(task.key==='arena'?{help:'日常 3 次完成后，继续使用剩余挑战券。优先挑战排名更高的对手；没有更高排名时，对更低排名使用扫荡。不购买挑战券。'}:{}),...(task.key==='leagueFight'?{help:'默认关闭。使用现有积分赛挑战券挑战当前对手，优先战力较低者。不刷新对手，不购买挑战券。'}:{}),...(task.key==='dualCombine'?{help:'默认关闭。使用现有工坊体力生产棋子，并合成、提交已备齐的订单。不购买体力，不出售棋子。'}:{}),...(task.key==='pirate'?{help:'在游戏配置 → 世界 → 海盗日常扫荡选择种类。只使用每日免费次数，无需派舰队，不消耗汽油；与首杀配置独立。'}:{}),...(task.key==='guildTitleReward'?{help:'默认开启，每天只领取服务器确认可领的职级礼包；结果未知时保留记录，不重复提交。'}:{}),...(task.key==='seasonChest'?{help:'默认关闭。每箱消耗服务器指定的 3 把赛季钥匙，钥匙不足时等待，不花钻石。钥匙在进入新赛季时清零。'}:{})});
 }
 // 挂机页仅展示现有模块入口；其余细项仍使用原字段，在游戏配置编辑。
 const idleModules = {
@@ -61,6 +61,8 @@ const idleModules = {
  'schedule.museumExplore':['基地','museum','博物馆探险（沿用原规则）'],
  'schedule.petCollect':['基地','pet','海兽成熟领取（沿用原规则）'],
  'schedule.petBreed':['基地','pet','海兽培育（沿用原规则）'],
+ 'schedule.leagueFight':['世界','daily-challenges','积分赛挑战'],
+ 'schedule.dualCombine':['基地','building','工坊'],
 };
 for(const control of controls){const module=idleModules[control.key];if(module)Object.assign(control,{idleGroup:module[0],configTarget:module[1],idleLabel:module[2]});}
 export const idleAutomationControls=controls.filter(c=>c.idleGroup);

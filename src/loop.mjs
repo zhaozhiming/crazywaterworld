@@ -3,6 +3,9 @@ import { militaryRewards, riverActivity, edictPassActivity, compassActivity, bea
 import { claimComicDrama, claimTournamentDaily, openSeasonChests } from './side-rewards.mjs';
 import { merchantActivity } from './merchant-activity.mjs';
 import {runPirateSweeps} from './pirate-sweeps.mjs';
+import { runArenaTickets } from './arena.mjs';
+import { runLeagueFights } from './league-fight.mjs';
+import { runDualCombine } from './dual-combine.mjs';
 import {claimGuildTitleReward} from './guild-title-rewards.mjs';
 import {runWorldBoss,claimWorldBossDamage} from './world-boss.mjs';
 import { claimOpenRank, claimFestivalActive, claimReportRewards, claimLeagueCollect, claimLeaguePass, claimWeekSupply } from './missing-rewards.mjs';
@@ -380,7 +383,7 @@ export async function runLoop(client, protocol, {
           if (rewards) {
             for (const { task } of survey.tasks) {
               if (!(task.targetProgress > 0 && task.progress >= task.targetProgress)) continue;
-              for (const key of dailyActionKeys[task.id] ?? []) rewards.defer(key, survey.daily.dailyResetTime);
+              for (const key of dailyActionKeys[task.id] ?? []) if (key !== 'arena') rewards.defer(key, survey.daily.dailyResetTime);
             }
             rewards.defer('freeRecruit', survey.freeRecruitAt);
             rewards.defer('freeGold', survey.freeGoldAt);
@@ -396,6 +399,14 @@ export async function runLoop(client, protocol, {
       if(isEnabled&&settings&&enabled('pirate')){
         try{await runPirateSweeps(client,config,player,{getSettings,ledger:usageLedger,enabled:()=>enabled('pirate'),scheduler:rewards,report:entry=>{summary.dailies.results.push(entry);if(!entry.skipped)summary.dailies.planned++;stepLog('dailies')({...entry,title:entry.label,taskKey:'pirate'});}});}
         catch(error){const entry={title:'海盗日常扫荡',taskKey:'pirate',ok:false,error:error.message};summary.dailies.results.push(entry);stepLog('dailies')(entry);}
+      }
+      if (isEnabled && settings && enabled('arena')) {
+        try { await runArenaTickets(client, protocol, player, { enabled: () => enabled('arena'), report: entry => { summary.dailies.results.push(entry); if (!entry.skipped) summary.dailies.planned++; stepLog('dailies')({ ...entry, title: entry.label, taskKey: 'arena' }); } }); }
+        catch (error) { const entry = { title: '竞技场挑战', taskKey: 'arena', ok: false, error: error.message }; summary.dailies.results.push(entry); stepLog('dailies')(entry); }
+      }
+      if (isEnabled && settings && enabled('leagueFight')) {
+        try { await runLeagueFights(client, protocol, config, player, { enabled: () => enabled('leagueFight'), report: entry => { summary.dailies.results.push(entry); if (!entry.skipped) summary.dailies.planned++; stepLog('dailies')({ ...entry, title: entry.label, taskKey: 'leagueFight' }); } }); }
+        catch (error) { const entry = { title: '积分赛挑战', taskKey: 'leagueFight', ok: false, error: error.message }; summary.dailies.results.push(entry); stepLog('dailies')(entry); }
       }
       if (isEnabled && groupEnabled('领奖')) {
         const results = await observed(['tasks','dailyRewards','chests','gift','mail','afk'],()=>claimRewards(client, protocol, config, logReward, enabled, rememberDeadline, rewards, player, { settings }));
@@ -766,6 +777,10 @@ export async function runLoop(client, protocol, {
             } });
           } catch (error) { phaseFailure('world', '贸易港', error); }
         }
+      }
+      if (isEnabled && settings && enabled('dualCombine')) {
+        try { await runDualCombine(client, protocol, config, player, { enabled: () => enabled('dualCombine'), report: entry => { summary.world.results.push(entry); if (!entry.skipped) summary.world.planned++; stepLog('world')({ ...entry, title: entry.label, taskKey: 'dualCombine' }); } }); }
+        catch (error) { const entry = { title: '工坊', taskKey: 'dualCombine', ok: false, error: error.message }; summary.world.results.push(entry); stepLog('world')(entry); }
       }
       const latest = getSettings();
       if (latest && (hasExtraWork(latest) || (latest.loop.dailies && latest.gold.enabled))) {

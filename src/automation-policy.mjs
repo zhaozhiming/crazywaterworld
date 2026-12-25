@@ -76,6 +76,8 @@ export function nativePreferenceEnabled(settings, key) {
     freeRecruit: () => settings.loop.dailies && settings.dailies.enabled,
     ticketRecruit: () => settings.loop.dailies && settings.dailies.enabled,
     arena: () => settings.loop.dailies && settings.dailies.enabled,
+    leagueFight: () => settings.loop.dailies && settings.dailies.enabled,
+    dualCombine: () => settings.loop.world,
     pirate: () => settings.loop.dailies && settings.dailies.enabled,
     shop: () => settings.loop.dailies && settings.dailies.enabled,
   };
